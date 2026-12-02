@@ -2,7 +2,12 @@ const express = require('express');
 const config = require('./config');
 const { connectWithRetry, getPool } = require('./repositories/database');
 const healthController = require('./controllers/healthController');
+
+// Импорт middleware
+const requestIdMiddleware = require('./middlewares/requestId');
+const validate = require('./middlewares/validate');
 const errorHandler = require('./middlewares/errorHandler');
+const schemas = require('./validators/schemas');
 
 // Репозитории
 const PostgresUserRepository = require('./repositories/userRepository');
@@ -17,7 +22,10 @@ const RecipeController = require('./controllers/recipeController');
 const UserController = require('./controllers/userController');
 
 const app = express();
-app.use(express.json()); // Чтобы Express понимал JSON в теле запроса
+
+// ВАЖНО: requestId должен быть самым первым!
+app.use(requestIdMiddleware);
+app.use(express.json()); // Парсер JSON
 
 app.get('/api/v1/health', healthController.getHealth);
 
@@ -27,30 +35,28 @@ async function startServer() {
         await connectWithRetry();
         const pool = getPool();
 
-        // 1. Инициализация репозиториев (Dependency Injection)
         const userRepo = new PostgresUserRepository(pool);
         const recipeRepo = new PostgresRecipeRepository(pool);
 
-        // 2. Инициализация сервисов (внедряем репозитории)
         const recipeService = new RecipeService(recipeRepo);
         const userService = new UserService(userRepo);
 
-        // 3. Инициализация контроллеров (внедряем сервисы)
         const recipeController = new RecipeController(recipeService);
         const userController = new UserController(userService);
 
-        // 4. Роутинг (привязка URL к методам контроллеров)
-        app.post('/api/v1/recipes', recipeController.create);
-        app.get('/api/v1/recipes', recipeController.list);
-        app.get('/api/v1/recipes/:id', recipeController.getById);
-        app.put('/api/v1/recipes/:id', recipeController.update);
-        app.delete('/api/v1/recipes/:id', recipeController.delete);
+        // Роутинг с валидацией (Требование B1, B3)
+        // Обрати внимание: мы передаем validate(schemas.xxx) ПЕРЕД контроллером
+        app.post('/api/v1/recipes', validate(schemas.createRecipeSchema), recipeController.create);
+        app.get('/api/v1/recipes', validate(schemas.listQuerySchema, 'query'), recipeController.list);
+        app.get('/api/v1/recipes/:id', validate(schemas.idParamSchema, 'params'), recipeController.getById);
+        app.put('/api/v1/recipes/:id', validate(schemas.idParamSchema, 'params'), validate(schemas.updateRecipeSchema), recipeController.update);
+        app.delete('/api/v1/recipes/:id', validate(schemas.idParamSchema, 'params'), recipeController.delete);
 
-        app.post('/api/v1/users', userController.create);
-        app.get('/api/v1/users/:id', userController.getById);
-        app.delete('/api/v1/users/:id', userController.delete);
+        app.post('/api/v1/users', validate(schemas.createUserSchema), userController.create);
+        app.get('/api/v1/users/:id', validate(schemas.idParamSchema, 'params'), userController.getById);
+        app.delete('/api/v1/users/:id', validate(schemas.idParamSchema, 'params'), userController.delete);
 
-        // 5. Подключаем middleware для обработки ошибок (ДОЛЖЕН БЫТЬ В САМОМ КОНЦЕ)
+        // Обработчик ошибок всегда подключается в самом конце!
         app.use(errorHandler);
 
         app.listen(config.port, () => {
