@@ -306,3 +306,33 @@ API предоставляет интерфейс для взаимодейст�
 
 **Приемочные проверки API (Обработка ошибки 404 Not Found):**
 ![Ошибка API 404](./lab7_api_error_404.png)
+
+## 13. Валидация данных и централизованная обработка ошибок — ЛР №8
+
+В рамках работы в проект внедрена декларативная валидация входных данных (библиотека `joi`) и единый формат ответов об ошибках.
+
+### 13.1. Правила валидации DTO
+| DTO (Схема) | Поле | Правило валидации | Ограничение БД (из ЛР №5) |
+| :--- | :--- | :--- | :--- |
+| `createRecipeSchema` | `title` | Строка, от 3 до 200 символов, обязательна | `VARCHAR(200) NOT NULL` |
+| | `cooking_time` | Целое число \(\ge 1\), обязательно | `INT CHECK (cooking_time > 0)` |
+| | `servings_base` | Целое число \(\ge 1\), обязательно | `INT CHECK (servings_base > 0)` |
+| | `author_id` | Строка формата UUID, обязательна | `UUID NOT NULL (FK)` |
+| | `status` | Строго из списка: draft, pending, published, rejected | `CHECK (status IN (...))` |
+| `createUserSchema` | `email` | Строка формата email, обязательна | `VARCHAR(255) UNIQUE NOT NULL` |
+| | `role` | Строго из списка: author, editor | `CHECK (role IN (...))` |
+
+*Дополнительное правило (B2):* В схеме рецепта реализована проверка связи полей (если `status = published`, поле `description` не может быть пустым).
+
+### 13.2. Единый формат ошибок
+Все ошибки перехватываются в одном middleware (`errorHandler.js`) и возвращаются в формате:
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "request validation failed",
+    "details": [{ "field": "title", "issue": "must not be empty" }],
+    "requestId": "UUID-запроса",
+    "timestamp": "2026-12-02T07:05:42Z"
+  }
+}
