@@ -3,7 +3,9 @@ const {
     NotFoundError, 
     InvalidInputError, 
     AlreadyExistsError, 
-    ConflictError 
+    ConflictError,
+    UnauthorizedError,
+    ForbiddenError
 } = require('../domain/errors');
 
 const errorHandler = (err, req, res, next) => {
@@ -11,38 +13,48 @@ const errorHandler = (err, req, res, next) => {
         return next(err);
     }
 
-    // Единый формат ответа (Таблица 2)
+    // Единый формат ответа
     const errorResponse = {
         error: {
             code: 'INTERNAL_ERROR',
             message: 'internal server error',
             details: [],
-            requestId: req.id || 'unknown', // Берем ID из нашего middleware
+            requestId: req.id || 'unknown',
             timestamp: new Date().toISOString()
         }
     };
 
     let status = 500;
 
-    // 1. Ошибки валидации Joi (Требование B6)
+    // 1. Ошибки валидации Joi
     if (err.name === 'ValidationError' && err.details) {
         status = 400;
         errorResponse.error.code = 'VALIDATION_ERROR';
         errorResponse.error.message = 'request validation failed';
         errorResponse.error.details = err.details;
     }
-    // 2. Синтаксическая ошибка JSON (Express body-parser) (Требование B4)
+    // 2. Синтаксическая ошибка JSON
     else if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
         status = 400;
         errorResponse.error.code = 'MALFORMED_JSON';
         errorResponse.error.message = 'request body is not valid JSON';
     }
-    // 3. Доменные ошибки (из сервисов)
+    // 3. Доменные ошибки
     else if (err instanceof InvalidInputError) {
         status = 400;
         errorResponse.error.code = 'INVALID_INPUT';
         errorResponse.error.message = err.message;
     } 
+    else if (err instanceof UnauthorizedError) {
+        status = 401;
+        errorResponse.error.code = 'UNAUTHORIZED';
+        errorResponse.error.message = err.message;
+    }
+    else if (err instanceof ForbiddenError) {
+        status = 403;
+        errorResponse.error.code = 'FORBIDDEN';
+        errorResponse.error.message = err.message;
+    }
     else if (err instanceof NotFoundError) {
         status = 404;
         errorResponse.error.code = 'NOT_FOUND';
@@ -54,11 +66,9 @@ const errorHandler = (err, req, res, next) => {
         errorResponse.error.message = err.message;
     }
 
-    // 4. Непредвиденные ошибки 500 (Требование B7)
+    // 4. Непредвиденные ошибки 500
     if (status === 500) {
-        // Полный текст и стек пишем в журнал (консоль), СВЯЗЫВАЯ С requestId
         console.error(`[REQUEST_ID: ${req.id}] Unhandled error:`, err);
-        // Клиенту отдаем только общее сообщение (оно уже в errorResponse)
     }
 
     res.status(status).json(errorResponse);

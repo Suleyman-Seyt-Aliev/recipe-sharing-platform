@@ -6,12 +6,24 @@ class UserController {
         this.userService = userService;
     }
 
-    create = async (req, res, next) => {
+    // Регистрация (Заменяет старый create)
+    register = async (req, res, next) => {
         try {
-            const user = await this.userService.createUser(req.body);
+            const user = await this.userService.register(req.body);
             res.status(201)
                .location(`/api/v1/users/${user.id}`)
                .json(toUserResponse(user));
+        } catch (err) {
+            next(err);
+        }
+    };
+
+    // Логин
+    login = async (req, res, next) => {
+        try {
+            const { email, password } = req.body;
+            const authData = await this.userService.login(email, password);
+            res.status(200).json(authData);
         } catch (err) {
             next(err);
         }
@@ -21,15 +33,6 @@ class UserController {
         try {
             const user = await this.userService.getUserById(req.params.id);
             res.status(200).json(toUserResponse(user));
-        } catch (err) {
-            next(err);
-        }
-    };
-
-    delete = async (req, res, next) => {
-        try {
-            await this.userService.deleteUser(req.params.id);
-            res.status(204).send();
         } catch (err) {
             next(err);
         }

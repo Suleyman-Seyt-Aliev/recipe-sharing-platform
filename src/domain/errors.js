@@ -19,3 +19,16 @@ module.exports = {
     ConflictError,
     InvalidInputError
 };
+
+class UnauthorizedError extends DomainError {}
+class ForbiddenError extends DomainError {}
+
+module.exports = {
+    DomainError,
+    NotFoundError,
+    AlreadyExistsError,
+    ConflictError,
+    InvalidInputError,
+    UnauthorizedError, // <--- Добавили
+    ForbiddenError     // <--- Добавили
+};

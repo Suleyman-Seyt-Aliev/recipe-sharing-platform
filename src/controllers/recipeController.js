@@ -8,13 +8,16 @@ class RecipeController {
 
     create = async (req, res, next) => {
         try {
+            // В целях безопасности ID автора берем из токена (req.user.id),
+            // а не из тела запроса (чтобы нельзя было подделать автора)
+            req.body.author_id = req.user.id; 
+            
             const recipe = await this.recipeService.createRecipe(req.body);
-            // По требованию T6: возвращаем 201 и заголовок Location
             res.status(201)
                .location(`/api/v1/recipes/${recipe.id}`)
                .json(toRecipeResponse(recipe));
         } catch (err) {
-            next(err); // Передаем ошибку в middleware
+            next(err);
         }
     };
 
@@ -40,7 +43,12 @@ class RecipeController {
 
     update = async (req, res, next) => {
         try {
-            const recipe = await this.recipeService.updateRecipe(req.params.id, req.body);
+            const recipe = await this.recipeService.updateRecipe(
+                req.params.id, 
+                req.body, 
+                req.user.id,   // Передаем ID текущего юзера
+                req.user.role  // Передаем его роль
+            );
             res.status(200).json(toRecipeResponse(recipe));
         } catch (err) {
             next(err);
@@ -49,8 +57,12 @@ class RecipeController {
 
     delete = async (req, res, next) => {
         try {
-            await this.recipeService.deleteRecipe(req.params.id);
-            res.status(204).send(); // 204 No Content
+            await this.recipeService.deleteRecipe(
+                req.params.id, 
+                req.user.id, 
+                req.user.role
+            );
+            res.status(204).send();
         } catch (err) {
             next(err);
         }
